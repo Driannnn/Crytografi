@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Orbitron, Poppins } from "next/font/google";
+import { Orbitron, Poppins, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
 
@@ -13,6 +13,12 @@ const poppins = Poppins({
   variable: "--font-poppins",
   subsets: ["latin"],
   weight: ["300", "400", "500", "600", "700"],
+});
+
+const jetbrains = JetBrains_Mono({
+  variable: "--font-jetbrains",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
 });
 
 export const metadata: Metadata = {
@@ -33,7 +39,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className={`${orbitron.variable} ${poppins.variable} antialiased bg-[#0a0a0f] text-white font-[family-name:var(--font-poppins)]`}
+        className={`${orbitron.variable} ${poppins.variable} ${jetbrains.variable} antialiased bg-[#0a0a0f] text-white font-[family-name:var(--font-poppins)]`}
       >
         {children}
         <Toaster />

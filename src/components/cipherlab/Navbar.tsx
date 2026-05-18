@@ -11,6 +11,7 @@ interface NavbarProps {
 
 const tabs = [
   { id: 'home', label: 'Home' },
+  { id: 'visualize', label: 'Visualize' },
   { id: 'about', label: 'About' },
   { id: 'history', label: 'History' },
 ];

@@ -8,9 +8,10 @@ import HeroSection from '@/components/cipherlab/HeroSection';
 import CryptoForm from '@/components/cipherlab/CryptoForm';
 import AboutSection from '@/components/cipherlab/AboutSection';
 import HistorySection from '@/components/cipherlab/HistorySection';
+import VisualizeSection from '@/components/cipherlab/VisualizeSection';
 import Footer from '@/components/cipherlab/Footer';
 
-type TabType = 'home' | 'about' | 'history';
+type TabType = 'home' | 'visualize' | 'about' | 'history';
 
 const pageVariants = {
   initial: { opacity: 0, y: 10 },
@@ -32,7 +33,7 @@ export default function CipherLabPage() {
       <MatrixBackground />
 
       {/* Navigation */}
-      <Navbar activeTab={activeTab} onTabChange={setActiveTab} />
+      <Navbar activeTab={activeTab} onTabChange={(t) => setActiveTab(t as TabType)} />
 
       {/* Main Content */}
       <main className="flex-1 relative z-10 pt-16">
@@ -48,6 +49,18 @@ export default function CipherLabPage() {
             >
               <HeroSection />
               <CryptoForm onOperationComplete={handleOperationComplete} />
+            </motion.div>
+          )}
+          {activeTab === 'visualize' && (
+            <motion.div
+              key="visualize"
+              variants={pageVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={{ duration: 0.3 }}
+            >
+              <VisualizeSection />
             </motion.div>
           )}
           {activeTab === 'about' && (
