@@ -1,0 +1,43 @@
+import type { Metadata } from "next";
+import { Orbitron, Poppins } from "next/font/google";
+import "./globals.css";
+import { Toaster } from "@/components/ui/toaster";
+
+const orbitron = Orbitron({
+  variable: "--font-orbitron",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+});
+
+const poppins = Poppins({
+  variable: "--font-poppins",
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700"],
+});
+
+export const metadata: Metadata = {
+  title: "CipherLab - Cryptography Platform",
+  description: "Modern cryptography platform for encryption, decryption, and hashing. Secure your data with advanced algorithms.",
+  keywords: ["CipherLab", "cryptography", "encryption", "decryption", "AES", "RSA", "SHA-256", "cybersecurity"],
+  authors: [{ name: "CipherLab" }],
+  icons: {
+    icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
+  },
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html lang="en" suppressHydrationWarning>
+      <body
+        className={`${orbitron.variable} ${poppins.variable} antialiased bg-[#0a0a0f] text-white font-[family-name:var(--font-poppins)]`}
+      >
+        {children}
+        <Toaster />
+      </body>
+    </html>
+  );
+}
