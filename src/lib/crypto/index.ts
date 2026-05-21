@@ -3,15 +3,13 @@
  * Routes encrypt/decrypt calls to the correct algorithm module.
  */
 
-export type AlgorithmType = 'caesar' | 'vigenere' | 'railfence' | 'aes' | 'rsa' | 'sha256';
+export type AlgorithmType = 'caesar' | 'vigenere' | 'railfence' | 'aes' | 'des' | 'sha256';
 
 export interface CryptoResult {
   result: string;
   algorithm: AlgorithmType;
   action: 'encrypt' | 'decrypt' | 'hash';
   key?: string;
-  publicKey?: string;
-  privateKey?: string;
 }
 
 // Import algorithm modules
@@ -19,11 +17,11 @@ import * as caesar from './caesar';
 import * as vigenere from './vigenere';
 import * as railfence from './railfence';
 import * as aes from './aes';
-import * as rsa from './rsa';
+import * as des from './des';
 import * as sha256 from './sha256';
 
 // Re-export individual modules for direct use
-export { caesar, vigenere, railfence, aes, rsa, sha256 };
+export { caesar, vigenere, railfence, aes, des, sha256 };
 
 export function encrypt(text: string, algorithm: AlgorithmType, key: string): CryptoResult {
   const baseResult: Omit<CryptoResult, 'result'> = {
@@ -78,28 +76,14 @@ export function encrypt(text: string, algorithm: AlgorithmType, key: string): Cr
       };
     }
 
-    case 'rsa': {
-      let publicKey = key;
-      let privateKey: string | undefined;
-      let result: string;
-
-      if (!key || key === 'generate') {
-        // Auto-generate keypair
-        const keyPair = rsa.generateKeyPair();
-        publicKey = keyPair.publicKey;
-        privateKey = keyPair.privateKey;
-        result = rsa.encrypt(text, publicKey);
-      } else {
-        // Use provided public key
-        result = rsa.encrypt(text, key);
+    case 'des': {
+      if (!key || key.length < 1) {
+        throw new Error('DES encryption key must be at least 1 character');
       }
-
       return {
         ...baseResult,
-        result,
-        key: !key || key === 'generate' ? undefined : key,
-        publicKey,
-        privateKey,
+        result: des.encrypt(text, key),
+        key,
       };
     }
 
@@ -170,13 +154,13 @@ export function decrypt(text: string, algorithm: AlgorithmType, key: string): Cr
       };
     }
 
-    case 'rsa': {
-      if (!key) {
-        throw new Error('Private key is required for RSA decryption');
+    case 'des': {
+      if (!key || key.length < 1) {
+        throw new Error('DES decryption key must be at least 1 character');
       }
       return {
         ...baseResult,
-        result: rsa.decrypt(text, key),
+        result: des.decrypt(text, key),
         key,
       };
     }

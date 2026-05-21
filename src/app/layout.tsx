@@ -24,7 +24,7 @@ const jetbrains = JetBrains_Mono({
 export const metadata: Metadata = {
   title: "CipherLab - Cryptography Platform",
   description: "Modern cryptography platform for encryption, decryption, and hashing. Secure your data with advanced algorithms.",
-  keywords: ["CipherLab", "cryptography", "encryption", "decryption", "AES", "RSA", "SHA-256", "cybersecurity"],
+  keywords: ["CipherLab", "cryptography", "encryption", "decryption", "AES", "DES", "SHA-256", "cybersecurity"],
   authors: [{ name: "CipherLab" }],
   icons: {
     icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",

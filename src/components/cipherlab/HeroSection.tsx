@@ -92,7 +92,7 @@ export default function HeroSection() {
           className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto mt-10"
         >
           {[
-            { icon: Lock, label: '6 Algoritma', desc: 'Caesar, Vigenère, Rail Fence, AES, RSA, SHA-256', color: '#00f0ff' },
+            { icon: Lock, label: '6 Algoritma', desc: 'Caesar, Vigenère, Rail Fence, AES, DES, SHA-256', color: '#00f0ff' },
             { icon: Shield, label: 'Aman', desc: 'Enkripsi standar industri dengan manajemen kunci yang tepat', color: '#00ff41' },
             { icon: Cpu, label: 'Cepat', desc: 'Enkripsi dan dekripsi instan di browser Anda', color: '#b000ff' },
           ].map((feature, i) => (

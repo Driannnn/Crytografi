@@ -11,8 +11,6 @@ import {
   Copy,
   RotateCcw,
   Hash,
-  ChevronDown,
-  ChevronUp,
   Check,
   Loader2,
   AlertCircle,
@@ -31,7 +29,7 @@ const algorithms: { id: AlgorithmType; name: string; desc: string; needsKey: boo
   { id: 'vigenere', name: 'Vigenère Cipher', desc: 'Polyalphabetic cipher with keyword', needsKey: true, keyLabel: 'Keyword', keyPlaceholder: 'Enter keyword (letters only)', icon: Lock },
   { id: 'railfence', name: 'Rail Fence Cipher', desc: 'Transposition cipher with zigzag pattern', needsKey: true, keyLabel: 'Number of Rails', keyPlaceholder: 'Enter rails (≥2)', icon: Lock },
   { id: 'aes', name: 'AES Encryption', desc: 'Advanced Encryption Standard (256-bit)', needsKey: true, keyLabel: 'Passphrase', keyPlaceholder: 'Enter passphrase', icon: Shield },
-  { id: 'rsa', name: 'RSA Encryption', desc: 'Asymmetric encryption (2048-bit)', needsKey: false, keyLabel: 'Public/Private Key', keyPlaceholder: 'Leave empty to auto-generate', icon: Shield },
+  { id: 'des', name: 'DES Encryption', desc: 'Triple-DES (3DES-EDE) block cipher', needsKey: true, keyLabel: 'Passphrase', keyPlaceholder: 'Enter passphrase', icon: Shield },
   { id: 'sha256', name: 'SHA-256 Hash', desc: 'One-way cryptographic hash function', needsKey: false, keyLabel: '', keyPlaceholder: '', icon: Hash },
 ];
 
@@ -43,15 +41,11 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
-  const [showKeys, setShowKeys] = useState(false);
-  const [rsaPublicKey, setRsaPublicKey] = useState('');
-  const [rsaPrivateKey, setRsaPrivateKey] = useState('');
   const { toast } = useToast();
   const addRecord = useHistoryStore((s) => s.addRecord);
 
   const selectedAlgo = algorithms.find((a) => a.id === algorithm)!;
   const isSha256 = algorithm === 'sha256';
-  const isRsa = algorithm === 'rsa';
 
   const handleSubmit = useCallback((action: 'encrypt' | 'decrypt') => {
     // Validation
@@ -60,7 +54,7 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
       return;
     }
 
-    if (selectedAlgo.needsKey && !key.trim() && !isRsa) {
+    if (selectedAlgo.needsKey && !key.trim()) {
       setError(`Key is required for ${selectedAlgo.name}`);
       return;
     }
@@ -80,17 +74,9 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
       return;
     }
 
-    if (action === 'decrypt' && isRsa && !key.trim()) {
-      setError('Private key is required for RSA decryption');
-      return;
-    }
-
     setError('');
     setLoading(true);
     setResult('');
-    setRsaPublicKey('');
-    setRsaPrivateKey('');
-    setShowKeys(false);
 
     try {
       let data;
@@ -101,13 +87,6 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
       }
 
       setResult(data.result);
-      if (data.publicKey) {
-        setRsaPublicKey(data.publicKey);
-      }
-      if (data.privateKey) {
-        setRsaPrivateKey(data.privateKey);
-        setShowKeys(true);
-      }
 
       // Save to in-memory history
       addRecord({
@@ -130,7 +109,7 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
     } finally {
       setLoading(false);
     }
-  }, [text, key, algorithm, selectedAlgo, isRsa, addRecord, onOperationComplete, toast]);
+  }, [text, key, algorithm, selectedAlgo, addRecord, onOperationComplete, toast]);
 
   const handleCopy = useCallback(async () => {
     if (!result) return;
@@ -156,9 +135,6 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
     setKey('');
     setResult('');
     setError('');
-    setRsaPublicKey('');
-    setRsaPrivateKey('');
-    setShowKeys(false);
   }, []);
 
   return (
@@ -235,22 +211,13 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
                   <Key className="w-3 h-3 inline mr-1" />
                   {selectedAlgo.keyLabel || 'Key'}
                 </label>
-                {isRsa ? (
-                  <textarea
-                    value={key}
-                    onChange={(e) => setKey(e.target.value)}
-                    placeholder={selectedAlgo.keyPlaceholder}
-                    className="cyber-input w-full h-20 p-4 resize-none text-xs font-mono"
-                  />
-                ) : (
-                  <input
-                    type={algorithm === 'aes' ? 'password' : 'text'}
-                    value={key}
-                    onChange={(e) => setKey(e.target.value)}
-                    placeholder={selectedAlgo.keyPlaceholder}
-                    className="cyber-input w-full p-3 text-sm"
-                  />
-                )}
+                <input
+                  type={algorithm === 'aes' || algorithm === 'des' ? 'password' : 'text'}
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  placeholder={selectedAlgo.keyPlaceholder}
+                  className="cyber-input w-full p-3 text-sm"
+                />
               </div>
             )}
 
@@ -359,46 +326,6 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
                     <div className="bg-[rgba(0,0,0,0.4)] border border-[rgba(0,240,255,0.1)] rounded-lg p-4 max-h-48 overflow-y-auto">
                       <p className="text-[#00ff41] text-sm font-mono break-all whitespace-pre-wrap">{result}</p>
                     </div>
-
-                    {/* RSA Keys */}
-                    {isRsa && (rsaPublicKey || rsaPrivateKey) && (
-                      <div className="mt-4">
-                        <button
-                          onClick={() => setShowKeys(!showKeys)}
-                          className="flex items-center gap-2 text-xs text-[#b000ff] hover:text-[#c444ff] transition-colors font-[family-name:var(--font-orbitron)] tracking-wider"
-                        >
-                          {showKeys ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-                          RSA Key Pair
-                        </button>
-                        <AnimatePresence>
-                          {showKeys && (
-                            <motion.div
-                              initial={{ opacity: 0, height: 0 }}
-                              animate={{ opacity: 1, height: 'auto' }}
-                              exit={{ opacity: 0, height: 0 }}
-                              className="overflow-hidden"
-                            >
-                              {rsaPublicKey && (
-                                <div className="mt-3">
-                                  <label className="text-[10px] text-gray-500 uppercase tracking-wider font-[family-name:var(--font-orbitron)]">Public Key</label>
-                                  <div className="bg-[rgba(0,0,0,0.4)] border border-[rgba(176,0,255,0.1)] rounded-lg p-3 mt-1 max-h-32 overflow-y-auto">
-                                    <p className="text-[#b000ff] text-[10px] font-mono break-all">{rsaPublicKey}</p>
-                                  </div>
-                                </div>
-                              )}
-                              {rsaPrivateKey && (
-                                <div className="mt-3">
-                                  <label className="text-[10px] text-gray-500 uppercase tracking-wider font-[family-name:var(--font-orbitron)]">Private Key</label>
-                                  <div className="bg-[rgba(0,0,0,0.4)] border border-[rgba(0,255,65,0.1)] rounded-lg p-3 mt-1 max-h-32 overflow-y-auto">
-                                    <p className="text-[#00ff41] text-[10px] font-mono break-all">{rsaPrivateKey}</p>
-                                  </div>
-                                </div>
-                              )}
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    )}
                   </div>
                 </motion.div>
               )}

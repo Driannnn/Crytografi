@@ -7,10 +7,10 @@ import CaesarVisualizer from './visualizers/CaesarVisualizer';
 import VigenereVisualizer from './visualizers/VigenereVisualizer';
 import RailFenceVisualizer from './visualizers/RailFenceVisualizer';
 import AesVisualizer from './visualizers/AesVisualizer';
-import RsaVisualizer from './visualizers/RsaVisualizer';
+import DesVisualizer from './visualizers/DesVisualizer';
 import Sha256Visualizer from './visualizers/Sha256Visualizer';
 
-type VizId = 'caesar' | 'vigenere' | 'railfence' | 'aes' | 'rsa' | 'sha256';
+type VizId = 'caesar' | 'vigenere' | 'railfence' | 'aes' | 'des' | 'sha256';
 export type VizMode = 'encrypt' | 'decrypt';
 
 const ALGOS: {
@@ -54,11 +54,11 @@ const ALGOS: {
     icon: Shield,
   },
   {
-    id: 'rsa',
-    name: 'RSA Encryption',
-    short: 'Asimetris (toy math)',
-    desc: 'p, q, n, φ, e, d → c = m^e mod n. Bermain dengan prima kecil.',
-    color: '#b000ff',
+    id: 'des',
+    name: 'DES (3DES-EDE)',
+    short: 'Simetris klasik',
+    desc: 'Pipeline 3DES: derive 24B key → IV 8B → 16 Feistel rounds × 3 → CBC chaining.',
+    color: '#00ff41',
     icon: Shield,
   },
   {
@@ -190,7 +190,7 @@ export default function VisualizeSection() {
             {active === 'vigenere' && <VigenereVisualizer mode={mode} />}
             {active === 'railfence' && <RailFenceVisualizer mode={mode} />}
             {active === 'aes' && <AesVisualizer mode={mode} />}
-            {active === 'rsa' && <RsaVisualizer mode={mode} />}
+            {active === 'des' && <DesVisualizer mode={mode} />}
             {active === 'sha256' && <Sha256Visualizer mode={mode} />}
           </motion.div>
         </AnimatePresence>

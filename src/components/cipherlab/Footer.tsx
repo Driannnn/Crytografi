@@ -1,6 +1,6 @@
 'use client';
 
-import { Shield, Github, Heart } from 'lucide-react';
+import { Shield, Github } from 'lucide-react';
 
 export default function Footer() {
   return (
@@ -14,13 +14,6 @@ export default function Footer() {
               CipherLab
             </span>
             <span className="text-gray-600 text-xs ml-1">© 2024</span>
-          </div>
-
-          {/* Center text */}
-          <div className="flex items-center gap-1 text-gray-600 text-xs">
-            <span>Powered by</span>
-            <Heart className="w-3 h-3 text-[#b000ff]" />
-            <span>Advanced Cryptography</span>
           </div>
 
           {/* Social links */}

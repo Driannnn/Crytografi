@@ -10,7 +10,7 @@ const algoColors: Record<string, { color: string; bg: string; border: string }> 
   vigenere: { color: '#00ff41', bg: 'rgba(0, 255, 65, 0.1)', border: 'rgba(0, 255, 65, 0.2)' },
   railfence: { color: '#b000ff', bg: 'rgba(176, 0, 255, 0.1)', border: 'rgba(176, 0, 255, 0.2)' },
   aes: { color: '#00f0ff', bg: 'rgba(0, 240, 255, 0.1)', border: 'rgba(0, 240, 255, 0.2)' },
-  rsa: { color: '#00ff41', bg: 'rgba(0, 255, 65, 0.1)', border: 'rgba(0, 255, 65, 0.2)' },
+  des: { color: '#00ff41', bg: 'rgba(0, 255, 65, 0.1)', border: 'rgba(0, 255, 65, 0.2)' },
   sha256: { color: '#b000ff', bg: 'rgba(176, 0, 255, 0.1)', border: 'rgba(176, 0, 255, 0.2)' },
 };
 
@@ -19,7 +19,7 @@ const algoNames: Record<string, string> = {
   vigenere: 'Vigenère',
   railfence: 'Rail Fence',
   aes: 'AES',
-  rsa: 'RSA',
+  des: 'DES',
   sha256: 'SHA-256',
 };
 
