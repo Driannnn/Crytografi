@@ -13,7 +13,6 @@ export default function Footer() {
             <span className="font-[family-name:var(--font-orbitron)] text-sm font-semibold text-[#00f0ff]">
               CipherLab
             </span>
-            <span className="text-gray-600 text-xs ml-1">© 2024</span>
           </div>
 
           {/* Social links */}
