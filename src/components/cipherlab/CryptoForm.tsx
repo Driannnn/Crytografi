@@ -2,6 +2,8 @@
 
 import { useState, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { encrypt, decrypt, AlgorithmType } from '@/lib/crypto';
+import { useHistoryStore } from '@/lib/history-store';
 import {
   Lock,
   Unlock,
@@ -18,7 +20,7 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
-type AlgorithmType = 'caesar' | 'vigenere' | 'railfence' | 'aes' | 'rsa' | 'sha256';
+
 
 interface CryptoFormProps {
   onOperationComplete: () => void;
@@ -45,12 +47,13 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
   const [rsaPublicKey, setRsaPublicKey] = useState('');
   const [rsaPrivateKey, setRsaPrivateKey] = useState('');
   const { toast } = useToast();
+  const addRecord = useHistoryStore((s) => s.addRecord);
 
   const selectedAlgo = algorithms.find((a) => a.id === algorithm)!;
   const isSha256 = algorithm === 'sha256';
   const isRsa = algorithm === 'rsa';
 
-  const handleSubmit = useCallback(async (action: 'encrypt' | 'decrypt') => {
+  const handleSubmit = useCallback((action: 'encrypt' | 'decrypt') => {
     // Validation
     if (!text.trim()) {
       setError('Please enter text to process');
@@ -90,27 +93,30 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
     setShowKeys(false);
 
     try {
-      const response = await fetch('/api/crypto', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text, algorithm, action, key }),
-      });
-
-      const data = await response.json();
-
-      if (!data.success) {
-        setError(data.error || 'Operation failed');
-        return;
+      let data;
+      if (action === 'encrypt') {
+        data = encrypt(text, algorithm, key);
+      } else {
+        data = decrypt(text, algorithm, key);
       }
 
-      setResult(data.data.result);
-      if (data.data.publicKey) {
-        setRsaPublicKey(data.data.publicKey);
+      setResult(data.result);
+      if (data.publicKey) {
+        setRsaPublicKey(data.publicKey);
       }
-      if (data.data.privateKey) {
-        setRsaPrivateKey(data.data.privateKey);
+      if (data.privateKey) {
+        setRsaPrivateKey(data.privateKey);
         setShowKeys(true);
       }
+
+      // Save to in-memory history
+      addRecord({
+        plainText: text,
+        encryptedText: data.result,
+        algorithm,
+        action: data.action,
+        key: key || null,
+      });
 
       onOperationComplete();
 
@@ -118,12 +124,13 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
         title: action === 'encrypt' ? 'Encrypted Successfully' : 'Decrypted Successfully',
         description: `${selectedAlgo.name} ${action}ion complete`,
       });
-    } catch {
-      setError('Network error. Please try again.');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Operation failed';
+      setError(message);
     } finally {
       setLoading(false);
     }
-  }, [text, key, algorithm, selectedAlgo, isRsa, isSha256, onOperationComplete, toast]);
+  }, [text, key, algorithm, selectedAlgo, isRsa, addRecord, onOperationComplete, toast]);
 
   const handleCopy = useCallback(async () => {
     if (!result) return;

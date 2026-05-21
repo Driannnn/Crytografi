@@ -1,19 +1,9 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, Trash2, RefreshCw, Shield, Lock, Unlock, Hash, AlertCircle, Loader2, Database } from 'lucide-react';
+import { Clock, Trash2, Shield, Lock, Unlock, Hash, Database } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-
-interface HistoryRecord {
-  id: string;
-  plainText: string;
-  encryptedText: string;
-  algorithm: string;
-  action: string;
-  key: string | null;
-  createdAt: string;
-}
+import { useHistoryStore } from '@/lib/history-store';
 
 const algoColors: Record<string, { color: string; bg: string; border: string }> = {
   caesar: { color: '#00f0ff', bg: 'rgba(0, 240, 255, 0.1)', border: 'rgba(0, 240, 255, 0.2)' },
@@ -51,56 +41,17 @@ function formatDate(dateStr: string): string {
 }
 
 export default function HistorySection() {
-  const [history, setHistory] = useState<HistoryRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [deleting, setDeleting] = useState(false);
+  const history = useHistoryStore((s) => s.history);
+  const clearHistory = useHistoryStore((s) => s.clearHistory);
   const { toast } = useToast();
 
-  const fetchHistory = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const response = await fetch('/api/history');
-      const data = await response.json();
-      if (data.success) {
-        setHistory(data.data);
-      } else {
-        setError(data.error || 'Failed to fetch history');
-      }
-    } catch {
-      setError('Network error. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchHistory();
-  }, [fetchHistory]);
-
-  const handleDeleteAll = useCallback(async () => {
-    setDeleting(true);
-    try {
-      const response = await fetch('/api/history', { method: 'DELETE' });
-      const data = await response.json();
-      if (data.success) {
-        setHistory([]);
-        toast({
-          title: 'History Cleared',
-          description: 'All encryption history has been deleted',
-        });
-      }
-    } catch {
-      toast({
-        title: 'Error',
-        description: 'Failed to clear history',
-        variant: 'destructive',
-      });
-    } finally {
-      setDeleting(false);
-    }
-  }, [toast]);
+  const handleDeleteAll = () => {
+    clearHistory();
+    toast({
+      title: 'History Cleared',
+      description: 'All encryption history has been deleted',
+    });
+  };
 
   return (
     <section className="relative py-8 px-4">
@@ -122,52 +73,25 @@ export default function HistorySection() {
             <h2 className="text-2xl sm:text-3xl font-[family-name:var(--font-orbitron)] font-bold gradient-text">
               Encryption History
             </h2>
+            <p className="text-gray-500 text-xs mt-1 font-[family-name:var(--font-orbitron)] tracking-wider">
+              In-memory · resets on page refresh
+            </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={fetchHistory}
-              className="p-2.5 rounded-lg border border-[rgba(0,240,255,0.2)] text-[#00f0ff] hover:bg-[rgba(0,240,255,0.1)] transition-all"
-              title="Refresh"
-            >
-              <RefreshCw className="w-4 h-4" />
-            </button>
             {history.length > 0 && (
               <button
                 onClick={handleDeleteAll}
-                disabled={deleting}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[rgba(255,50,50,0.2)] text-red-400 hover:bg-[rgba(255,50,50,0.1)] transition-all text-xs font-[family-name:var(--font-orbitron)] tracking-wider uppercase disabled:opacity-50"
+                className="flex items-center gap-2 px-4 py-2.5 rounded-lg border border-[rgba(255,50,50,0.2)] text-red-400 hover:bg-[rgba(255,50,50,0.1)] transition-all text-xs font-[family-name:var(--font-orbitron)] tracking-wider uppercase"
               >
-                {deleting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
+                <Trash2 className="w-4 h-4" />
                 Clear All
               </button>
             )}
           </div>
         </motion.div>
 
-        {/* Loading State */}
-        {loading && (
-          <div className="flex flex-col items-center justify-center py-16">
-            <div className="cyber-spinner mb-4" />
-            <p className="text-gray-500 text-sm font-[family-name:var(--font-orbitron)] tracking-wider">Loading history...</p>
-          </div>
-        )}
-
-        {/* Error State */}
-        {error && !loading && (
-          <div className="flex flex-col items-center justify-center py-16">
-            <AlertCircle className="w-12 h-12 text-red-400 mb-4" />
-            <p className="text-red-400 text-sm mb-2">{error}</p>
-            <button
-              onClick={fetchHistory}
-              className="btn-neon-blue px-4 py-2 rounded-lg text-xs font-[family-name:var(--font-orbitron)] tracking-wider uppercase"
-            >
-              Retry
-            </button>
-          </div>
-        )}
-
         {/* Empty State */}
-        {!loading && !error && history.length === 0 && (
+        {history.length === 0 && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -184,7 +108,7 @@ export default function HistorySection() {
         )}
 
         {/* History Table */}
-        {!loading && !error && history.length > 0 && (
+        {history.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}

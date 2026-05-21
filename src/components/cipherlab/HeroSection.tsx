@@ -5,7 +5,7 @@ import { motion } from 'framer-motion';
 import { Lock, Shield, Cpu } from 'lucide-react';
 
 export default function HeroSection() {
-  const fullText = 'Secure Your Data with Cryptography';
+  const fullText = 'Amankan Data Anda dengan Kriptografi';
   const [typedLength, setTypedLength] = useState(0);
   const [showCursor, setShowCursor] = useState(true);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -54,7 +54,7 @@ export default function HeroSection() {
         >
           <Shield className="w-4 h-4 text-[#00f0ff]" />
           <span className="text-[#00f0ff] text-xs font-[family-name:var(--font-orbitron)] tracking-widest uppercase">
-            Advanced Encryption Platform
+            Platform Enkripsi Canggih
           </span>
         </motion.div>
 
@@ -80,8 +80,8 @@ export default function HeroSection() {
           transition={{ delay: 0.3, duration: 0.5 }}
           className="text-gray-400 text-base sm:text-lg md:text-xl max-w-2xl mx-auto mb-8 leading-relaxed"
         >
-          Encrypt, decrypt, and hash your data using industry-standard cryptographic algorithms.
-          <span className="text-[#00ff41]"> Military-grade security</span> at your fingertips.
+          Enkripsi, dekripsi, dan hash data Anda menggunakan algoritma kriptografi standar industri.
+          <span className="text-[#00ff41]"> Keamanan tingkat militer</span> di ujung jari Anda.
         </motion.p>
 
         {/* Feature cards */}
@@ -92,9 +92,9 @@ export default function HeroSection() {
           className="grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-3xl mx-auto mt-10"
         >
           {[
-            { icon: Lock, label: '6 Algorithms', desc: 'Caesar, Vigenère, Rail Fence, AES, RSA, SHA-256', color: '#00f0ff' },
-            { icon: Shield, label: 'Secure', desc: 'Industry-standard encryption with proper key management', color: '#00ff41' },
-            { icon: Cpu, label: 'Fast', desc: 'Instant encryption and decryption in your browser', color: '#b000ff' },
+            { icon: Lock, label: '6 Algoritma', desc: 'Caesar, Vigenère, Rail Fence, AES, RSA, SHA-256', color: '#00f0ff' },
+            { icon: Shield, label: 'Aman', desc: 'Enkripsi standar industri dengan manajemen kunci yang tepat', color: '#00ff41' },
+            { icon: Cpu, label: 'Cepat', desc: 'Enkripsi dan dekripsi instan di browser Anda', color: '#b000ff' },
           ].map((feature, i) => (
             <motion.div
               key={feature.label}
