@@ -18,7 +18,9 @@ export default function Footer() {
           {/* Social links */}
           <div className="flex items-center gap-3">
             <a
-              href="#"
+              href="https://github.com/Driannnn"
+              target="_blank"
+              rel="noopener noreferrer"
               className="text-gray-600 hover:text-[#00f0ff] transition-colors"
               aria-label="GitHub"
             >
