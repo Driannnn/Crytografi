@@ -27,7 +27,9 @@ export const metadata: Metadata = {
   keywords: ["CipherLab", "cryptography", "encryption", "decryption", "AES", "DES", "SHA-256", "cybersecurity"],
   authors: [{ name: "CipherLab" }],
   icons: {
-    icon: "https://z-cdn.chatglm.cn/z-ai/static/logo.svg",
+    icon: "/logo.png",
+    shortcut: "/logo.png",
+    apple: "/logo.png",
   },
 };
 
