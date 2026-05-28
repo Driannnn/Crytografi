@@ -47,7 +47,7 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
   const selectedAlgo = algorithms.find((a) => a.id === algorithm)!;
   const isSha256 = algorithm === 'sha256';
 
-  const handleSubmit = useCallback((action: 'encrypt' | 'decrypt') => {
+  const handleSubmit = useCallback(async (action: 'encrypt' | 'decrypt') => {
     // Validation
     if (!text.trim()) {
       setError('Please enter text to process');
@@ -88,8 +88,8 @@ export default function CryptoForm({ onOperationComplete }: CryptoFormProps) {
 
       setResult(data.result);
 
-      // Save to in-memory history
-      addRecord({
+      // Save to Supabase via API
+      await addRecord({
         plainText: text,
         encryptedText: data.result,
         algorithm,

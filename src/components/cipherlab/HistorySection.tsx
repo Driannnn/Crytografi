@@ -1,7 +1,8 @@
 'use client';
 
+import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Clock, Trash2, Shield, Lock, Unlock, Hash, Database } from 'lucide-react';
+import { Clock, Trash2, Shield, Lock, Unlock, Hash, Database, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useHistoryStore } from '@/lib/history-store';
 
@@ -42,11 +43,17 @@ function formatDate(dateStr: string): string {
 
 export default function HistorySection() {
   const history = useHistoryStore((s) => s.history);
+  const isLoading = useHistoryStore((s) => s.isLoading);
   const clearHistory = useHistoryStore((s) => s.clearHistory);
+  const fetchHistory = useHistoryStore((s) => s.fetchHistory);
   const { toast } = useToast();
 
-  const handleDeleteAll = () => {
-    clearHistory();
+  useEffect(() => {
+    fetchHistory();
+  }, [fetchHistory]);
+
+  const handleDeleteAll = async () => {
+    await clearHistory();
     toast({
       title: 'History Cleared',
       description: 'All encryption history has been deleted',
@@ -74,7 +81,7 @@ export default function HistorySection() {
               Encryption History
             </h2>
             <p className="text-gray-500 text-xs mt-1 font-[family-name:var(--font-orbitron)] tracking-wider">
-              In-memory · resets on page refresh
+              Persisted to Supabase · powered by Prisma
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -90,8 +97,25 @@ export default function HistorySection() {
           </div>
         </motion.div>
 
+        {/* Loading State */}
+        {isLoading && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="glass-card p-12 text-center"
+          >
+            <Loader2 className="w-16 h-16 text-[#00f0ff] mx-auto mb-4 animate-spin" />
+            <h3 className="font-[family-name:var(--font-orbitron)] text-lg font-semibold text-gray-500 mb-2">
+              Loading History...
+            </h3>
+            <p className="text-gray-600 text-sm max-w-md mx-auto">
+              Fetching your encryption history from the database
+            </p>
+          </motion.div>
+        )}
+
         {/* Empty State */}
-        {history.length === 0 && (
+        {!isLoading && history.length === 0 && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -108,7 +132,7 @@ export default function HistorySection() {
         )}
 
         {/* History Table */}
-        {history.length > 0 && (
+        {!isLoading && history.length > 0 && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
