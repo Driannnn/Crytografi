@@ -10,6 +10,71 @@ datasource db {
   provider = "postgresql"
 }
 
+// ─── Auth (NextAuth) ──────────────────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String?   @unique
+  emailVerified DateTime?
+  image         String?
+  // Password hash for Credentials (email/password) sign-in. Null for OAuth-only
+  // accounts (Google), since they never set a local password.
+  password      String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts        Account[]
+  sessions        Session[]
+  cryptoHistories CryptoHistory[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ─── App data ─────────────────────────────────────────────────────────────────
+
 model CryptoHistory {
   id            String   @id @default(cuid())
   plainText     String
@@ -19,5 +84,13 @@ model CryptoHistory {
   key           String?
   createdAt     DateTime @default(now())
 
+  // Owner of this record. Nullable for back-compat with rows created before
+  // auth was introduced; new rows will always set this. The API filters by
+  // userId so orphan (NULL) rows are simply not visible to anyone.
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([createdAt])
   @@map("crypto_history")
 }

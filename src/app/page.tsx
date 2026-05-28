@@ -10,6 +10,7 @@ import AboutSection from '@/components/cipherlab/AboutSection';
 import HistorySection from '@/components/cipherlab/HistorySection';
 import VisualizeSection from '@/components/cipherlab/VisualizeSection';
 import Footer from '@/components/cipherlab/Footer';
+import AuthGate from '@/components/cipherlab/AuthGate';
 
 type TabType = 'home' | 'visualize' | 'about' | 'history';
 
@@ -84,7 +85,12 @@ export default function CipherLabPage() {
               exit="exit"
               transition={{ duration: 0.3 }}
             >
-              <HistorySection key={historyKey} />
+              <AuthGate
+                title="History Locked"
+                description="Sign in with Google or your email to view your encryption history."
+              >
+                <HistorySection key={historyKey} />
+              </AuthGate>
             </motion.div>
           )}
         </AnimatePresence>

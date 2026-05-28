@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Orbitron, Poppins, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/toaster";
+import AuthProvider from "@/components/providers/AuthProvider";
 
 const orbitron = Orbitron({
   variable: "--font-orbitron",
@@ -43,8 +44,10 @@ export default function RootLayout({
       <body
         className={`${orbitron.variable} ${poppins.variable} ${jetbrains.variable} antialiased bg-[#0a0a0f] text-white font-[family-name:var(--font-poppins)]`}
       >
-        {children}
-        <Toaster />
+        <AuthProvider>
+          {children}
+          <Toaster />
+        </AuthProvider>
       </body>
     </html>
   );
