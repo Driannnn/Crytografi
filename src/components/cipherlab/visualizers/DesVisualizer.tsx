@@ -501,15 +501,17 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
             )}
 
             {/* Phase: Final */}
-            {(currentPhase === 'final' || currentPhase === 'done') && pseudoCipher && (
+            {(currentPhase === 'final' || currentPhase === 'done') && pseudoCipher && paddedBytes && (
                 <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
                     className="glass-card p-4 space-y-2 border border-[#00ff41]"
                 >
-                    <div className="viz-label">✅ Ciphertext Final</div>
+                    <div className="viz-label">
+                        ✅ {mode === 'encrypt' ? 'Ciphertext Final' : 'Plaintext Terdekripsi'}
+                    </div>
                     <div className="grid grid-cols-8 sm:grid-cols-16 gap-1">
-                        {Array.from(pseudoCipher).map((b, i) => (
+                        {Array.from(mode === 'encrypt' ? pseudoCipher : paddedBytes).map((b, i) => (
                             <motion.div
                                 key={i}
                                 initial={{ scale: 0, rotate: -180 }}
@@ -521,6 +523,14 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
                             </motion.div>
                         ))}
                     </div>
+                    {mode === 'decrypt' && (
+                        <div className="mt-2 p-2 bg-black/40 rounded">
+                            <div className="text-xs text-gray-400 mb-1">Plaintext (UTF-8):</div>
+                            <div className="text-sm text-[#7fff9d] font-mono break-all">
+                                {new TextDecoder().decode(paddedBytes).replace(/[\x00-\x08]+$/, '')}
+                            </div>
+                        </div>
+                    )}
                     <div className="text-sm text-gray-300 space-y-1">
                         <p>
                             <span className="text-[#7fff9d] font-semibold">Selesai!</span> Data melalui 48 rounds total (16×3) 3DES-EDE-CBC.

@@ -598,6 +598,14 @@ export default function AesVisualizer({ mode = 'encrypt' }: Props) {
               </motion.div>
             ))}
           </div>
+          {mode === 'decrypt' && paddedBytes && (
+            <div className="mt-2 p-2 bg-black/40 rounded">
+              <div className="text-xs text-gray-400 mb-1">Plaintext (UTF-8):</div>
+              <div className="text-sm text-[#7fff9d] font-mono break-all">
+                {new TextDecoder().decode(paddedBytes)}
+              </div>
+            </div>
+          )}
           <p className="text-sm text-gray-300 mt-2">
             <span className="text-[#7fff9d] font-semibold">Selesai!</span> {mode === 'encrypt' ? 'Data terenkripsi melalui 14 rounds AES-256-CBC.' : 'Data terdekripsi melalui 14 rounds AES-256-CBC (reverse order).'}
           </p>
