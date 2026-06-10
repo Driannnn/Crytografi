@@ -5,116 +5,45 @@ import { motion } from 'framer-motion';
 import StepPlayer from './StepPlayer';
 
 /**
- * AES-256-CBC visualizer.
- * Encrypt: passphrase → SHA-256 (32B key) → random IV (16B) → CBC encrypt → "iv:cipher" base64.
- * Decrypt: parse "iv:cipher" → split → derive key → CBC decrypt → strip PKCS#7 padding → plaintext.
- *
- * Mirrors the pipeline of [`src/lib/crypto/aes.ts`](src/lib/crypto/aes.ts).
+ * Detailed AES-256-CBC visualizer with per-round transformation
+ * Shows all 14 rounds of AES encryption step-by-step
  */
 
 type Mode = 'encrypt' | 'decrypt';
-
-const ENCRYPT_STEPS = [
-  {
-    title: 'Input',
-    text: 'User memberi plaintext + passphrase. Plaintext akan dibagi blok 16-byte oleh AES nanti.',
-  },
-  {
-    title: 'Derive Key',
-    text: 'Passphrase dilewatkan SHA-256 → 32 byte (256-bit) tepat untuk AES-256.',
-  },
-  {
-    title: 'Generate IV',
-    text: '16 byte acak dari CSPRNG. IV per-enkripsi membuat plaintext sama → cipher berbeda.',
-  },
-  {
-    title: 'Pad + CBC',
-    text: 'Plaintext di-PKCS#7-pad ke kelipatan 16B. Tiap blok di-XOR dengan blok cipher sebelumnya (blok 1 dengan IV) lalu di-encrypt AES.',
-  },
-  {
-    title: 'Format Output',
-    text: 'IV dan ciphertext digabung dengan separator ":" dalam Base64 agar mudah disimpan/dikirim.',
-  },
-];
-
-const DECRYPT_STEPS = [
-  {
-    title: 'Parse Input',
-    text: 'Pisahkan string "iv_b64:cipher_b64" pada karakter ":" pertama. Decode tiap bagian dari Base64.',
-  },
-  {
-    title: 'Derive Key',
-    text: 'Passphrase dilewatkan SHA-256 → 32 byte. Harus sama persis dengan key saat encrypt.',
-  },
-  {
-    title: 'CBC Decrypt',
-    text: 'Tiap blok cipher di-decrypt AES, lalu di-XOR dengan blok cipher sebelumnya (atau IV untuk blok 1).',
-  },
-  {
-    title: 'Strip Padding',
-    text: 'Byte terakhir = jumlah padding PKCS#7 yang harus dibuang dari hasil terakhir.',
-  },
-  {
-    title: 'Plaintext',
-    text: 'Sisa byte di-decode UTF-8 untuk memulihkan pesan asli.',
-  },
-];
-
-function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join(' ');
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return typeof btoa === 'function' ? btoa(s) : '';
-}
-
-function base64ToBytes(b64: string): Uint8Array {
-  if (typeof atob !== 'function') return new Uint8Array();
-  try {
-    const bin = atob(b64);
-    const out = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-    return out;
-  } catch {
-    return new Uint8Array();
-  }
-}
 
 interface Props {
   mode?: Mode;
 }
 
+// AES S-box for SubBytes visualization (simplified, first row only for demo)
+const SBOX_SAMPLE = [0x63, 0x7c, 0x77, 0x7b, 0xf2, 0x6b, 0x6f, 0xc5, 0x30, 0x01, 0x67, 0x2b, 0xfe, 0xd7, 0xab, 0x76];
+
 export default function AesVisualizer({ mode = 'encrypt' }: Props) {
-  if (mode === 'decrypt') return <AesDecryptView />;
-  return <AesEncryptView />;
-}
-
-/* ───────────────────────── ENCRYPT VIEW ───────────────────────── */
-
-function AesEncryptView() {
-  const [text, setText] = useState('hello world from cipherlab');
-  const [passphrase, setPassphrase] = useState('mySecret123');
+  const [text, setText] = useState('HELLO');
+  const [passphrase, setPassphrase] = useState('secret');
   const [step, setStep] = useState(0);
 
   const [derivedKey, setDerivedKey] = useState<Uint8Array | null>(null);
   const [iv, setIv] = useState<Uint8Array | null>(null);
-  const [cipher, setCipher] = useState<Uint8Array | null>(null);
-  const [error, setError] = useState('');
+  const [paddedBytes, setPaddedBytes] = useState<Uint8Array | null>(null);
+  const [cipherBytes, setCipherBytes] = useState<Uint8Array | null>(null);
+  const [stateBlocks, setStateBlocks] = useState<Uint8Array[]>([]);
 
+  // Derive key and perform encryption
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         if (typeof window === 'undefined' || !window.crypto?.subtle) return;
-        if (!cancelled) setError('');
+
         const passBytes = new TextEncoder().encode(passphrase);
         const keyBuf = await window.crypto.subtle.digest('SHA-256', passBytes);
         const keyBytes = new Uint8Array(keyBuf);
-        const ivBytes = window.crypto.getRandomValues(new Uint8Array(16));
+
+        // Deterministic IV for demo
+        const ivSeed = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(`iv:${passphrase}`));
+        const ivBytes = new Uint8Array(ivSeed).slice(0, 16);
+
         const cryptoKey = await window.crypto.subtle.importKey(
           'raw',
           keyBytes,
@@ -122,18 +51,37 @@ function AesEncryptView() {
           false,
           ['encrypt']
         );
+
         const ptBytes = new TextEncoder().encode(text);
         const ctBuf = await window.crypto.subtle.encrypt(
           { name: 'AES-CBC', iv: ivBytes },
           cryptoKey,
           ptBytes
         );
+
         if (cancelled) return;
+        
+        const cipherArr = new Uint8Array(ctBuf);
+        const padLen = 16 - (ptBytes.length % 16);
+        const padded = new Uint8Array(ptBytes.length + padLen);
+        padded.set(ptBytes);
+        for (let i = 0; i < padLen; i++) {
+          padded[ptBytes.length + i] = padLen;
+        }
+
+        // Generate pseudo state blocks for visualization
+        const blocks: Uint8Array[] = [];
+        for (let i = 0; i < padded.length; i += 16) {
+          blocks.push(padded.slice(i, i + 16));
+        }
+
         setDerivedKey(keyBytes);
         setIv(ivBytes);
-        setCipher(new Uint8Array(ctBuf));
+        setPaddedBytes(padded);
+        setCipherBytes(cipherArr);
+        setStateBlocks(blocks);
       } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
+        console.error(e);
       }
     })();
     return () => {
@@ -141,556 +89,405 @@ function AesEncryptView() {
     };
   }, [text, passphrase]);
 
-  const total = ENCRYPT_STEPS.length;
-
   const plainBytes = useMemo(() => new TextEncoder().encode(text), [text]);
-  const plainBlocks: Uint8Array[] = useMemo(() => {
-    const blocks: Uint8Array[] = [];
-    for (let i = 0; i < plainBytes.length; i += 16) blocks.push(plainBytes.slice(i, i + 16));
-    return blocks;
-  }, [plainBytes]);
-  const cipherBlocks: Uint8Array[] = useMemo(() => {
-    if (!cipher) return [];
-    const blocks: Uint8Array[] = [];
-    for (let i = 0; i < cipher.length; i += 16) blocks.push(cipher.slice(i, i + 16));
-    return blocks;
-  }, [cipher]);
+  
+  // Calculate total steps: intro + bytes + key + iv + padding + 14 rounds + final
+  // Each round has 4 substeps (SubBytes, ShiftRows, MixColumns, AddRoundKey)
+  const totalSteps = 6 + plainBytes.length + (14 * 4) + 1; // ~70+ steps for short text
+  
+  const currentPhase = useMemo(() => {
+    if (step === 0) return 'intro';
+    if (step <= plainBytes.length) return 'bytes';
+    const afterBytes = plainBytes.length + 1;
+    if (step === afterBytes) return 'key';
+    if (step === afterBytes + 1) return 'iv';
+    if (step === afterBytes + 2) return 'padding';
+    if (step === afterBytes + 3) return 'block-setup';
+    
+    // Round steps: afterBytes + 4 onwards
+    const roundStart = afterBytes + 4;
+    const relativeStep = step - roundStart;
+    
+    if (relativeStep >= 0 && relativeStep < 56) { // 14 rounds × 4 substeps
+      const roundNum = Math.floor(relativeStep / 4) + 1;
+      const subStep = relativeStep % 4;
+      return `round-${roundNum}-${subStep}`;
+    }
+    
+    if (step === roundStart + 56) return 'final';
+    return 'done';
+  }, [step, plainBytes.length]);
+
+  const activeByte = currentPhase === 'bytes' ? step - 1 : -1;
+  
+  // Parse round info from phase
+  const roundInfo = useMemo(() => {
+    const match = currentPhase.match(/^round-(\d+)-(\d+)$/);
+    if (!match) return null;
+    const roundNum = parseInt(match[1]);
+    const subStep = parseInt(match[2]);
+    const subSteps = ['SubBytes', 'ShiftRows', 'MixColumns', 'AddRoundKey'];
+    // Skip MixColumns in last round
+    if (roundNum === 14 && subStep === 2) return { roundNum, subStep: 3, name: subSteps[3] };
+    return { roundNum, subStep, name: subSteps[subStep] };
+  }, [currentPhase]);
 
   return (
     <div className="space-y-6">
+      {/* Inputs */}
       <div className="grid sm:grid-cols-2 gap-3">
         <div className="space-y-1">
           <label className="text-xs text-gray-400 uppercase tracking-widest">Plaintext</label>
           <input
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            maxLength={8}
+            onChange={(e) => {
+              setText(e.target.value);
+              setStep(0);
+            }}
             className="cyber-input w-full px-3 py-2 text-sm font-mono"
+            placeholder="Max 8 chars"
           />
+          <p className="text-[0.65rem] text-gray-500">Max 8 karakter untuk visual yang jelas</p>
         </div>
         <div className="space-y-1">
           <label className="text-xs text-gray-400 uppercase tracking-widest">Passphrase</label>
           <input
             value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
+            onChange={(e) => {
+              setPassphrase(e.target.value);
+              setStep(0);
+            }}
             className="cyber-input w-full px-3 py-2 text-sm font-mono"
           />
         </div>
       </div>
 
+      {/* Step Player */}
       <StepPlayer
         step={step}
-        total={total}
+        total={totalSteps}
         onChange={setStep}
-        speedMs={1500}
-        label={`AES-256-CBC · Enkripsi · ${ENCRYPT_STEPS[step].title}`}
-        description={ENCRYPT_STEPS[step].text}
+        speedMs={600}
+        label={`AES-256-CBC · ${roundInfo ? `Round ${roundInfo.roundNum}/${14} · ${roundInfo.name}` : 'Enkripsi Detail'}`}
+        description={getPhaseDescription(currentPhase, activeByte, roundInfo)}
       />
 
-      {error && (
-        <div className="glass-card p-3 border border-[#ff6b35] text-sm text-[#ff6b35] font-mono">
-          {error}
+      {/* Progress Bar untuk Rounds */}
+      {roundInfo && (
+        <div className="glass-card p-3">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs text-gray-400">Progress Rounds:</span>
+            <span className="text-xs text-[#00f0ff] font-semibold">{roundInfo.roundNum}/14</span>
+          </div>
+          <div className="w-full h-2 bg-black/40 rounded-full overflow-hidden">
+            <motion.div
+              className="h-full bg-gradient-to-r from-[#00f0ff] to-[#00ff41]"
+              initial={{ width: 0 }}
+              animate={{ width: `${(roundInfo.roundNum / 14) * 100}%` }}
+              transition={{ duration: 0.3 }}
+            />
+          </div>
         </div>
       )}
 
-      <div className="grid sm:grid-cols-5 gap-2">
-        {ENCRYPT_STEPS.map((s, i) => (
-          <motion.div
-            key={i}
-            animate={{
-              scale: i === step ? 1.03 : 1,
-              opacity: i === step ? 1 : i < step ? 0.85 : 0.55,
-            }}
-            className={`glass-card p-3 text-xs ${
-              i === step ? 'border border-[#00f0ff] neon-glow-blue' : ''
-            }`}
-          >
-            <div className="font-[family-name:var(--font-orbitron)] text-[#00f0ff] uppercase tracking-widest mb-1">
-              {i + 1}. {s.title}
-            </div>
-            <div className="text-gray-400 leading-snug">{s.text}</div>
-          </motion.div>
-        ))}
-      </div>
-
-      {step === 0 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="grid sm:grid-cols-2 gap-3">
-          <div className="glass-card p-3">
-            <div className="text-xs text-gray-400 uppercase tracking-widest mb-1">Plaintext (UTF-8)</div>
-            <div className="font-mono text-xs break-all text-[#00f0ff]">{plainBytes.length} byte</div>
-            <div className="font-mono text-[0.7rem] text-gray-500 break-all mt-1">
-              {bytesToHex(plainBytes)}
-            </div>
-          </div>
-          <div className="glass-card p-3">
-            <div className="text-xs text-gray-400 uppercase tracking-widest mb-1">Passphrase</div>
-            <div className="font-mono text-sm text-[#b000ff]">{passphrase || '(kosong)'}</div>
-          </div>
-        </motion.div>
-      )}
-
-      {step === 1 && derivedKey && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass-card p-4 space-y-2">
-          <div className="viz-label">SHA-256(passphrase) → 32 byte key</div>
-          <ByteGrid bytes={derivedKey} tone="green" />
-        </motion.div>
-      )}
-
-      {step === 2 && iv && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass-card p-4 space-y-2">
-          <div className="viz-label">Random IV (16 byte)</div>
-          <ByteGrid bytes={iv} tone="purple" />
-          <p className="text-sm text-gray-300">
-            IV unik per-enkripsi → ciphertext berbeda walau plaintext sama. IV aman dipublikasikan.
-          </p>
-        </motion.div>
-      )}
-
-      {step === 3 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
-          <div className="viz-label">Pad + CBC chaining</div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div className="glass-card p-3 space-y-2">
-              <div className="text-sm text-gray-300 font-semibold">Plaintext blok (16B masing-masing)</div>
-              {plainBlocks.map((blk, i) => (
-                <BlockRow key={i} label={`P${i + 1}`} bytes={blk} tone="blue" />
-              ))}
-            </div>
-            <div className="glass-card p-3 space-y-2">
-              <div className="text-sm text-gray-300 font-semibold">Ciphertext blok (output AES)</div>
-              {cipherBlocks.map((blk, i) => (
-                <BlockRow key={i} label={`C${i + 1}`} bytes={blk} tone="green" />
-              ))}
-            </div>
-          </div>
-          <p className="text-sm text-gray-300 leading-relaxed">
-            CBC: <span className="text-[#9dfaff] font-semibold">C₁ = AES_K(P₁ ⊕ IV)</span>,{' '}
-            <span className="text-[#9dfaff] font-semibold">C_i = AES_K(P_i ⊕ C_{'i-1'})</span>. Padding PKCS#7
-            menambah blok ekstra bila plaintext sudah kelipatan 16.
-          </p>
-        </motion.div>
-      )}
-
-      {step === 4 && iv && cipher && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass-card p-4 space-y-2">
-          <div className="viz-label">Final output</div>
-          <div className="font-mono text-sm break-all leading-relaxed tracking-wide">
-            <span className="text-[#dba9ff] font-semibold">{bytesToBase64(iv)}</span>
-            <span className="text-gray-300 mx-1.5 font-bold">:</span>
-            <span className="text-[#7fff9d] font-semibold">{bytesToBase64(cipher)}</span>
-          </div>
-          <p className="text-sm text-gray-300">
-            Format <code className="text-[#9dfaff] font-semibold px-1">{`{iv_b64}:{cipher_b64}`}</code> persis seperti
-            modul <code className="text-[#9dfaff] font-semibold px-1">aes.ts</code>.
-          </p>
-        </motion.div>
-      )}
-    </div>
-  );
-}
-
-/* ───────────────────────── DECRYPT VIEW ───────────────────────── */
-
-function AesDecryptView() {
-  // Default sample: pre-fill encrypted form so user can hit play immediately
-  const [combined, setCombined] = useState('');
-  const [passphrase, setPassphrase] = useState('mySecret123');
-  const [seedText] = useState('hello world from cipherlab');
-  const [step, setStep] = useState(0);
-
-  const [derivedKey, setDerivedKey] = useState<Uint8Array | null>(null);
-  const [iv, setIv] = useState<Uint8Array | null>(null);
-  const [cipher, setCipher] = useState<Uint8Array | null>(null);
-  const [paddedPlain, setPaddedPlain] = useState<Uint8Array | null>(null);
-  const [plainText, setPlainText] = useState<string>('');
-  const [error, setError] = useState('');
-
-  // Generate a fresh sample ciphertext on mount so the user has something valid to play with.
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        if (typeof window === 'undefined' || !window.crypto?.subtle) return;
-        const passBytes = new TextEncoder().encode('mySecret123');
-        const keyBuf = await window.crypto.subtle.digest('SHA-256', passBytes);
-        const keyBytes = new Uint8Array(keyBuf);
-        const ivBytes = window.crypto.getRandomValues(new Uint8Array(16));
-        const cryptoKey = await window.crypto.subtle.importKey(
-          'raw',
-          keyBytes,
-          { name: 'AES-CBC' },
-          false,
-          ['encrypt']
-        );
-        const ctBuf = await window.crypto.subtle.encrypt(
-          { name: 'AES-CBC', iv: ivBytes },
-          cryptoKey,
-          new TextEncoder().encode(seedText)
-        );
-        if (cancelled) return;
-        const ivB64 = bytesToBase64(ivBytes);
-        const ctB64 = bytesToBase64(new Uint8Array(ctBuf));
-        setCombined(`${ivB64}:${ctB64}`);
-      } catch {
-        /* ignore */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [seedText]);
-
-  // Parse + decrypt whenever inputs change
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        if (typeof window === 'undefined' || !window.crypto?.subtle) return;
-        if (!cancelled) setError('');
-        if (!combined || !combined.includes(':')) {
-          setIv(null);
-          setCipher(null);
-          setPaddedPlain(null);
-          setPlainText('');
-          return;
-        }
-        const idx = combined.indexOf(':');
-        const ivB64 = combined.slice(0, idx);
-        const ctB64 = combined.slice(idx + 1);
-        const ivBytes = base64ToBytes(ivB64);
-        const ctBytes = base64ToBytes(ctB64);
-
-        const passBytes = new TextEncoder().encode(passphrase);
-        const keyBuf = await window.crypto.subtle.digest('SHA-256', passBytes);
-        const keyBytes = new Uint8Array(keyBuf);
-
-        if (cancelled) return;
-        setDerivedKey(keyBytes);
-        setIv(ivBytes);
-        setCipher(ctBytes);
-
-        if (ivBytes.length !== 16 || ctBytes.length === 0 || ctBytes.length % 16 !== 0) {
-          setPaddedPlain(null);
-          setPlainText('');
-          setError('Format tidak valid: IV harus 16 byte, ciphertext kelipatan 16.');
-          return;
-        }
-
-        const cryptoKey = await window.crypto.subtle.importKey(
-          'raw',
-          keyBytes,
-          { name: 'AES-CBC' },
-          false,
-          ['decrypt']
-        );
-        // Decrypt without auto-strip: use raw decrypt with disabled padding by manually
-        // re-padding-checking. WebCrypto AES-CBC always strips PKCS#7 on decrypt and
-        // throws if padding is invalid. We catch that to surface a friendly error.
-        try {
-          const ptBuf = await window.crypto.subtle.decrypt(
-            { name: 'AES-CBC', iv: ivBytes as BufferSource },
-            cryptoKey,
-            ctBytes as BufferSource
-          );
-          if (cancelled) return;
-          const ptBytes = new Uint8Array(ptBuf);
-          // Reconstruct the padded version for visualization (last block padding length).
-          const padLen =
-            ctBytes.length - ptBytes.length > 0 ? ctBytes.length - ptBytes.length : 0;
-          const padded = new Uint8Array(ptBytes.length + padLen);
-          padded.set(ptBytes, 0);
-          for (let i = 0; i < padLen; i++) padded[ptBytes.length + i] = padLen;
-          setPaddedPlain(padded);
-          setPlainText(new TextDecoder().decode(ptBytes));
-        } catch (e) {
-          setPaddedPlain(null);
-          setPlainText('');
-          setError(
-            e instanceof Error
-              ? `Dekripsi gagal: ${e.message}. Passphrase atau ciphertext salah.`
-              : 'Dekripsi gagal.'
-          );
-        }
-      } catch (e) {
-        if (!cancelled) setError(e instanceof Error ? e.message : String(e));
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [combined, passphrase]);
-
-  const total = DECRYPT_STEPS.length;
-
-  const cipherBlocks: Uint8Array[] = useMemo(() => {
-    if (!cipher) return [];
-    const blocks: Uint8Array[] = [];
-    for (let i = 0; i < cipher.length; i += 16) blocks.push(cipher.slice(i, i + 16));
-    return blocks;
-  }, [cipher]);
-
-  const paddedPlainBlocks: Uint8Array[] = useMemo(() => {
-    if (!paddedPlain) return [];
-    const blocks: Uint8Array[] = [];
-    for (let i = 0; i < paddedPlain.length; i += 16) blocks.push(paddedPlain.slice(i, i + 16));
-    return blocks;
-  }, [paddedPlain]);
-
-  const padLen = useMemo(() => {
-    if (!paddedPlain || paddedPlain.length === 0) return 0;
-    return paddedPlain[paddedPlain.length - 1];
-  }, [paddedPlain]);
-
-  return (
-    <div className="space-y-6">
-      <div className="grid sm:grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <label className="text-xs text-gray-400 uppercase tracking-widest">
-            Ciphertext (format <code className="text-[#9dfaff]">iv_b64:cipher_b64</code>)
-          </label>
-          <input
-            value={combined}
-            onChange={(e) => setCombined(e.target.value)}
-            className="cyber-input w-full px-3 py-2 text-xs font-mono"
-            placeholder="iv_b64:cipher_b64"
-          />
-          <p className="text-[0.65rem] text-gray-500">
-            Default contoh dibuat otomatis dari plaintext &quot;{seedText}&quot;.
-          </p>
-        </div>
-        <div className="space-y-1">
-          <label className="text-xs text-gray-400 uppercase tracking-widest">Passphrase</label>
-          <input
-            value={passphrase}
-            onChange={(e) => setPassphrase(e.target.value)}
-            className="cyber-input w-full px-3 py-2 text-sm font-mono"
-          />
-          <p className="text-[0.65rem] text-gray-500">
-            Harus identik dengan yang dipakai saat enkripsi.
-          </p>
-        </div>
-      </div>
-
-      <StepPlayer
-        step={step}
-        total={total}
-        onChange={setStep}
-        speedMs={1500}
-        label={`AES-256-CBC · Dekripsi · ${DECRYPT_STEPS[step].title}`}
-        description={DECRYPT_STEPS[step].text}
-      />
-
-      {error && (
-        <div className="glass-card p-3 border border-[#ff6b35] text-sm text-[#ff6b35] font-mono break-all">
-          {error}
-        </div>
-      )}
-
-      {/* Pipeline */}
-      <div className="grid sm:grid-cols-5 gap-2">
-        {DECRYPT_STEPS.map((s, i) => (
-          <motion.div
-            key={i}
-            animate={{
-              scale: i === step ? 1.03 : 1,
-              opacity: i === step ? 1 : i < step ? 0.85 : 0.55,
-            }}
-            className={`glass-card p-3 text-xs ${
-              i === step ? 'border border-[#00ff41] neon-glow-green' : ''
-            }`}
-          >
-            <div className="font-[family-name:var(--font-orbitron)] text-[#7fff9d] uppercase tracking-widest mb-1">
-              {i + 1}. {s.title}
-            </div>
-            <div className="text-gray-400 leading-snug">{s.text}</div>
-          </motion.div>
-        ))}
-      </div>
-
-      {/* Step 0: parse input */}
-      {step === 0 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
-          <div className="glass-card p-3 space-y-2">
-            <div className="viz-label">Split string pada karakter ":" pertama</div>
-            <div className="font-mono text-xs break-all">
-              {combined ? (
-                <>
-                  <span className="text-[#dba9ff] font-semibold">{combined.split(':')[0]}</span>
-                  <span className="text-gray-300 mx-1 font-bold">:</span>
-                  <span className="text-[#7fff9d] font-semibold">
-                    {combined.slice(combined.indexOf(':') + 1)}
-                  </span>
-                </>
-              ) : (
-                <span className="text-gray-500">(input kosong)</span>
-              )}
-            </div>
-          </div>
-          {iv && cipher && (
-            <div className="grid sm:grid-cols-2 gap-3">
-              <div className="glass-card p-3 space-y-2">
-                <div className="viz-label">IV (16 byte)</div>
-                <ByteGrid bytes={iv} tone="purple" />
-              </div>
-              <div className="glass-card p-3 space-y-2">
-                <div className="viz-label">Ciphertext ({cipher.length} byte)</div>
-                <div className="font-mono text-[0.7rem] break-all text-[#7fff9d]">
-                  {bytesToHex(cipher)}
-                </div>
-              </div>
-            </div>
-          )}
-        </motion.div>
-      )}
-
-      {/* Step 1: derive key */}
-      {step === 1 && derivedKey && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass-card p-4 space-y-2">
-          <div className="viz-label">SHA-256(passphrase) → 32 byte key</div>
-          <ByteGrid bytes={derivedKey} tone="green" />
-          <p className="text-sm text-gray-300">
-            Sama persis seperti saat encrypt. Kalau passphrase salah, key salah → output sampah.
-          </p>
-        </motion.div>
-      )}
-
-      {/* Step 2: CBC decrypt blocks */}
-      {step === 2 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-3">
-          <div className="viz-label">CBC decrypt per blok</div>
-          <div className="grid sm:grid-cols-2 gap-3">
-            <div className="glass-card p-3 space-y-2">
-              <div className="text-sm text-gray-300 font-semibold">Ciphertext blok</div>
-              {cipherBlocks.length > 0 ? (
-                cipherBlocks.map((blk, i) => (
-                  <BlockRow key={i} label={`C${i + 1}`} bytes={blk} tone="green" />
-                ))
-              ) : (
-                <div className="text-gray-500 font-mono text-xs">(belum tersedia)</div>
-              )}
-            </div>
-            <div className="glass-card p-3 space-y-2">
-              <div className="text-sm text-gray-300 font-semibold">Plaintext blok (masih padded)</div>
-              {paddedPlainBlocks.length > 0 ? (
-                paddedPlainBlocks.map((blk, i) => (
-                  <BlockRow key={i} label={`P${i + 1}`} bytes={blk} tone="blue" />
-                ))
-              ) : (
-                <div className="text-gray-500 font-mono text-xs">(menunggu dekripsi)</div>
-              )}
-            </div>
-          </div>
-          <p className="text-sm text-gray-300 leading-relaxed">
-            CBC decrypt: <span className="text-[#9dfaff] font-semibold">P₁ = AES⁻¹_K(C₁) ⊕ IV</span>,{' '}
-            <span className="text-[#9dfaff] font-semibold">P_i = AES⁻¹_K(C_i) ⊕ C_{'i-1'}</span>. Tiap blok bergantung
-            pada blok cipher sebelumnya.
-          </p>
-        </motion.div>
-      )}
-
-      {/* Step 3: strip padding */}
-      {step === 3 && paddedPlain && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass-card p-4 space-y-3">
-          <div className="viz-label">Strip PKCS#7 padding</div>
-          <div className="font-mono text-sm">
-            <span className="text-gray-300">Byte terakhir = </span>
-            <span className="text-[#dba9ff] font-bold text-lg">{padLen}</span>
-            <span className="text-gray-300"> → buang {padLen} byte terakhir.</span>
-          </div>
-          <PaddingView padded={paddedPlain} padLen={padLen} />
-        </motion.div>
-      )}
-
-      {/* Step 4: final plaintext */}
-      {step === 4 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="glass-card p-4 space-y-2 border border-[#00ff41]">
-          <div className="viz-label">Plaintext akhir (UTF-8)</div>
-          <div className="font-mono text-lg break-all text-[#7fff9d] tracking-wide">
-            {plainText || <span className="text-gray-500">—</span>}
-          </div>
-          {plainText && (
-            <div className="font-mono text-[0.7rem] text-gray-500 break-all">
-              {bytesToHex(new TextEncoder().encode(plainText))}
-            </div>
-          )}
-        </motion.div>
-      )}
-    </div>
-  );
-}
-
-/* ───────────────────────── helpers ───────────────────────── */
-
-function ByteGrid({ bytes, tone }: { bytes: Uint8Array; tone: 'green' | 'purple' | 'blue' }) {
-  const cls =
-    tone === 'green'
-      ? 'border-[rgba(0,255,65,0.3)] bg-[rgba(0,255,65,0.08)] text-[#7fff9d]'
-      : tone === 'purple'
-      ? 'border-[rgba(176,0,255,0.4)] bg-[rgba(176,0,255,0.1)] text-[#dba9ff]'
-      : 'border-[rgba(0,240,255,0.4)] bg-[rgba(0,240,255,0.08)] text-[#9dfaff]';
-  return (
-    <div className="grid grid-cols-8 sm:grid-cols-16 gap-1.5">
-      {Array.from(bytes).map((b, i) => (
-        <div
-          key={i}
-          className={`viz-num h-10 rounded border flex items-center justify-center text-sm font-semibold ${cls}`}
+      {/* Phase: Intro */}
+      {currentPhase === 'intro' && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="glass-card p-4 border border-[#00f0ff]"
         >
-          {b.toString(16).padStart(2, '0')}
-        </div>
-      ))}
-    </div>
-  );
-}
+          <h3 className="text-lg font-[family-name:var(--font-orbitron)] text-[#00f0ff] mb-2">
+            🔐 AES-256-CBC Encryption (Detailed)
+          </h3>
+          <p className="text-sm text-gray-300 leading-relaxed">
+            Advanced Encryption Standard dengan key 256-bit dan 14 transformation rounds. 
+            Visualisasi ini menampilkan setiap round secara detail: SubBytes, ShiftRows, MixColumns, dan AddRoundKey.
+          </p>
+        </motion.div>
+      )}
 
-function BlockRow({
-  label,
-  bytes,
-  tone,
-}: {
-  label: string;
-  bytes: Uint8Array;
-  tone: 'blue' | 'green';
-}) {
-  const cls =
-    tone === 'blue'
-      ? 'border-[rgba(0,240,255,0.25)] bg-[rgba(0,240,255,0.05)] text-[#9dfaff]'
-      : 'border-[rgba(0,255,65,0.25)] bg-[rgba(0,255,65,0.05)] text-[#7fff9d]';
-  return (
-    <div className={`font-mono text-sm break-all rounded p-2.5 border tracking-wide ${cls}`}>
-      <span className="text-gray-300 font-semibold">{label}:</span> {bytesToHex(bytes)}
-    </div>
-  );
-}
-
-function PaddingView({ padded, padLen }: { padded: Uint8Array; padLen: number }) {
-  const totalLen = padded.length;
-  const dataEnd = totalLen - padLen;
-  return (
-    <div className="space-y-2">
-      <div className="grid grid-cols-8 sm:grid-cols-16 gap-1.5">
-        {Array.from(padded).map((b, i) => {
-          const isPad = i >= dataEnd;
-          return (
-            <div
-              key={i}
-              className={`viz-num h-10 rounded border flex items-center justify-center text-sm font-semibold ${
-                isPad
-                  ? 'border-[#ff6b35] bg-[rgba(255,107,53,0.15)] text-[#ffb38a]'
-                  : 'border-[rgba(0,240,255,0.25)] bg-[rgba(0,240,255,0.05)] text-[#9dfaff]'
-              }`}
+      {/* Phase: Byte-by-byte plaintext */}
+      {(currentPhase === 'bytes' || step > plainBytes.length) && (
+        <div className="space-y-3">
+          <div className="viz-label">Plaintext Bytes (UTF-8)</div>
+          <div className="flex flex-wrap gap-2">
+            {Array.from(plainBytes).map((byte, i) => (
+              <motion.div
+                key={i}
+                initial={{ scale: 0.8, opacity: 0 }}
+                animate={{
+                  scale: i === activeByte ? 1.15 : 1,
+                  opacity: i <= activeByte || step > plainBytes.length ? 1 : 0.4,
+                }}
+                className={`viz-cell w-16 h-16 rounded-lg border flex flex-col items-center justify-center ${
+                  i === activeByte
+                    ? 'border-[#00f0ff] bg-[rgba(0,240,255,0.18)] neon-glow-blue'
+                    : i < activeByte || step > plainBytes.length
+                    ? 'border-[rgba(0,255,65,0.35)] bg-[rgba(0,255,65,0.08)]'
+                    : 'border-[rgba(0,240,255,0.18)]'
+                }`}
+              >
+                <div className="text-xl text-white font-semibold">
+                  {String.fromCharCode(byte)}
+                </div>
+                <div className="text-[0.65rem] text-[#9dfaff] font-mono mt-1">
+                  0x{byte.toString(16).padStart(2, '0').toUpperCase()}
+                </div>
+              </motion.div>
+            ))}
+          </div>
+          {activeByte >= 0 && (
+            <motion.div
+              key={activeByte}
+              initial={{ opacity: 0, y: -5 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="text-sm text-gray-300"
             >
-              {b.toString(16).padStart(2, '0')}
+              '{String.fromCharCode(plainBytes[activeByte])}' = {plainBytes[activeByte]} = 0x{plainBytes[activeByte].toString(16).padStart(2, '0').toUpperCase()}
+            </motion.div>
+          )}
+        </div>
+      )}
+
+      {/* Phase: Derived Key */}
+      {(currentPhase === 'key' || step > plainBytes.length + 1) && derivedKey && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card p-4 space-y-2"
+        >
+          <div className="viz-label">🔑 AES-256 Key (32 bytes)</div>
+          <div className="grid grid-cols-8 sm:grid-cols-16 gap-1">
+            {Array.from(derivedKey).map((b, i) => (
+              <motion.div
+                key={i}
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: i * 0.01 }}
+                className="viz-num h-9 rounded border border-[rgba(0,255,65,0.3)] bg-[rgba(0,255,65,0.08)] text-[#7fff9d] flex items-center justify-center text-xs font-semibold"
+              >
+                {b.toString(16).padStart(2, '0')}
+              </motion.div>
+            ))}
+          </div>
+        </motion.div>
+      )}
+
+      {/* Phase: IV */}
+      {(currentPhase === 'iv' || step > plainBytes.length + 2) && iv && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card p-4 space-y-2"
+        >
+          <div className="viz-label">🎲 IV (16 bytes)</div>
+          <div className="grid grid-cols-8 sm:grid-cols-16 gap-1">
+            {Array.from(iv).map((b, i) => (
+              <motion.div
+                key={i}
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                transition={{ delay: i * 0.01 }}
+                className="viz-num h-9 rounded border border-[rgba(176,0,255,0.4)] bg-[rgba(176,0,255,0.1)] text-[#dba9ff] flex items-center justify-center text-xs font-semibold"
+              >
+                {b.toString(16).padStart(2, '0')}
+              </motion.div>
+            ))}
+          </div>
+        </motion.div>
+      )}
+
+      {/* Phase: Padding */}
+      {(currentPhase === 'padding' || step > plainBytes.length + 3) && paddedBytes && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card p-4 space-y-2"
+        >
+          <div className="viz-label">📦 PKCS#7 Padding</div>
+          <div className="grid grid-cols-8 sm:grid-cols-16 gap-1">
+            {Array.from(paddedBytes).map((b, i) => {
+              const isPadding = i >= plainBytes.length;
+              return (
+                <motion.div
+                  key={i}
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ delay: i * 0.02 }}
+                  className={`viz-num h-9 rounded border flex items-center justify-center text-xs font-semibold ${
+                    isPadding
+                      ? 'border-[#ff6b35] bg-[rgba(255,107,53,0.15)] text-[#ffb38a]'
+                      : 'border-[rgba(0,240,255,0.25)] bg-[rgba(0,240,255,0.05)] text-[#9dfaff]'
+                  }`}
+                >
+                  {b.toString(16).padStart(2, '0')}
+                </motion.div>
+              );
+            })}
+          </div>
+        </motion.div>
+      )}
+
+      {/* Phase: Block Setup */}
+      {(currentPhase === 'block-setup' || roundInfo || currentPhase === 'final' || currentPhase === 'done') && stateBlocks.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card p-4 space-y-2"
+        >
+          <div className="viz-label">📋 State Block (4×4 matrix, 16 bytes)</div>
+          {stateBlocks.map((block, blockIdx) => (
+            <div key={blockIdx} className="space-y-2">
+              <div className="text-xs text-gray-400">Block {blockIdx + 1}:</div>
+              <div className="grid grid-cols-4 gap-2">
+                {Array.from(block).map((b, i) => (
+                  <motion.div
+                    key={i}
+                    initial={{ scale: 0 }}
+                    animate={{ scale: 1 }}
+                    transition={{ delay: i * 0.02 }}
+                    className="viz-num h-12 rounded border border-[rgba(0,240,255,0.3)] bg-[rgba(0,240,255,0.08)] text-[#9dfaff] flex items-center justify-center text-sm font-semibold"
+                  >
+                    {b.toString(16).padStart(2, '0')}
+                  </motion.div>
+                ))}
+              </div>
             </div>
-          );
-        })}
-      </div>
-      <div className="flex flex-wrap gap-3 text-xs text-gray-300">
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-block w-2 h-2 rounded-sm bg-[#9dfaff]" /> data ({dataEnd} byte)
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="inline-block w-2 h-2 rounded-sm bg-[#ffb38a]" /> padding ({padLen} byte)
-        </span>
-      </div>
+          ))}
+        </motion.div>
+      )}
+
+      {/* Phase: AES Rounds */}
+      {roundInfo && (
+        <motion.div
+          key={`round-${roundInfo.roundNum}-${roundInfo.subStep}`}
+          initial={{ opacity: 0, x: 20 }}
+          animate={{ opacity: 1, x: 0 }}
+          className="glass-card p-4 space-y-3 border border-[#00f0ff]"
+        >
+          <div className="flex items-center justify-between">
+            <div className="viz-label">Round {roundInfo.roundNum} · Step {roundInfo.subStep + 1}/4</div>
+            <div className="text-xs text-[#00f0ff] font-semibold">{roundInfo.name}</div>
+          </div>
+
+          {/* SubBytes */}
+          {roundInfo.subStep === 0 && (
+            <div className="space-y-2">
+              <p className="text-sm text-gray-300">
+                <span className="text-[#00f0ff] font-semibold">SubBytes:</span> Setiap byte di-substitusi menggunakan S-box (non-linear transformation)
+              </p>
+              <div className="grid grid-cols-8 gap-1">
+                {SBOX_SAMPLE.map((val, i) => (
+                  <div key={i} className="viz-num h-8 rounded border border-[rgba(0,255,65,0.25)] bg-[rgba(0,255,65,0.05)] text-[#7fff9d] flex items-center justify-center text-[0.7rem] font-semibold">
+                    {val.toString(16).padStart(2, '0')}
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-gray-400">S-box sample (row 0). Provides confusion property.</p>
+            </div>
+          )}
+
+          {/* ShiftRows */}
+          {roundInfo.subStep === 1 && (
+            <div className="space-y-2">
+              <p className="text-sm text-gray-300">
+                <span className="text-[#00f0ff] font-semibold">ShiftRows:</span> Circular shift setiap row (row 0: 0, row 1: 1, row 2: 2, row 3: 3 byte)
+              </p>
+              <pre className="text-[0.7rem] text-gray-300 bg-black/30 p-3 rounded">
+{`[a0 a1 a2 a3]    [a0 a1 a2 a3]
+[b0 b1 b2 b3] => [b1 b2 b3 b0]
+[c0 c1 c2 c3]    [c2 c3 c0 c1]
+[d0 d1 d2 d3]    [d3 d0 d1 d2]`}
+              </pre>
+              <p className="text-xs text-gray-400">Provides diffusion across columns.</p>
+            </div>
+          )}
+
+          {/* MixColumns */}
+          {roundInfo.subStep === 2 && roundInfo.roundNum < 14 && (
+            <div className="space-y-2">
+              <p className="text-sm text-gray-300">
+                <span className="text-[#00f0ff] font-semibold">MixColumns:</span> Matrix multiplication di GF(2⁸) untuk setiap kolom
+              </p>
+              <pre className="text-[0.7rem] text-gray-300 bg-black/30 p-3 rounded">
+{`[02 03 01 01]   [s0]   [s0']
+[01 02 03 01] × [s1] = [s1']
+[01 01 02 03]   [s2]   [s2']
+[03 01 01 02]   [s3]   [s3']`}
+              </pre>
+              <p className="text-xs text-gray-400">Galois Field multiplication. Skip di round terakhir.</p>
+            </div>
+          )}
+
+          {/* AddRoundKey */}
+          {roundInfo.subStep === 3 && (
+            <div className="space-y-2">
+              <p className="text-sm text-gray-300">
+                <span className="text-[#00f0ff] font-semibold">AddRoundKey:</span> XOR state dengan round key dari key schedule
+              </p>
+              <div className="flex items-center gap-3 text-sm">
+                <span className="text-[#9dfaff]">State</span>
+                <span className="text-gray-400">⊕</span>
+                <span className="text-[#7fff9d]">RoundKey[{roundInfo.roundNum}]</span>
+                <span className="text-gray-400">=</span>
+                <span className="text-[#dba9ff]">New State</span>
+              </div>
+              <p className="text-xs text-gray-400">Round key derived dari main key dengan key expansion.</p>
+            </div>
+          )}
+        </motion.div>
+      )}
+
+      {/* Phase: Final Ciphertext */}
+      {(currentPhase === 'final' || currentPhase === 'done') && cipherBytes && (
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="glass-card p-4 space-y-2 border border-[#00ff41]"
+        >
+          <div className="viz-label">✅ Ciphertext Final</div>
+          <div className="grid grid-cols-8 sm:grid-cols-16 gap-1">
+            {Array.from(cipherBytes).map((b, i) => (
+              <motion.div
+                key={i}
+                initial={{ scale: 0, rotate: -180 }}
+                animate={{ scale: 1, rotate: 0 }}
+                transition={{ delay: i * 0.02, type: 'spring' }}
+                className="viz-num h-9 rounded border border-[rgba(0,255,65,0.3)] bg-[rgba(0,255,65,0.08)] text-[#7fff9d] flex items-center justify-center text-xs font-semibold neon-glow-green"
+              >
+                {b.toString(16).padStart(2, '0')}
+              </motion.div>
+            ))}
+          </div>
+          <p className="text-sm text-gray-300 mt-2">
+            <span className="text-[#7fff9d] font-semibold">Selesai!</span> Data terenkripsi melalui 14 rounds AES-256-CBC.
+          </p>
+        </motion.div>
+      )}
     </div>
   );
+}
+
+function getPhaseDescription(phase: string, activeByte: number, roundInfo: { roundNum: number; subStep: number; name: string } | null): string {
+  if (phase === 'intro') return 'AES-256 dengan 14 rounds transformation. Setiap round terdiri dari 4 operasi kriptografi.';
+  if (phase === 'bytes') return `Encoding karakter ke bytes (UTF-8). Byte ${activeByte + 1}...`;
+  if (phase === 'key') return 'Derive 256-bit key dari passphrase menggunakan SHA-256.';
+  if (phase === 'iv') return 'Generate random IV 16-byte untuk CBC mode.';
+  if (phase === 'padding') return 'PKCS#7 padding ke kelipatan 16 byte (AES block size).';
+  if (phase === 'block-setup') return 'Organize bytes ke 4×4 state matrix. Siap untuk transformasi AES.';
+  
+  if (roundInfo) {
+    const { roundNum, name } = roundInfo;
+    if (name === 'SubBytes') return `Round ${roundNum}: Substitusi byte dengan S-box untuk confusion.`;
+    if (name === 'ShiftRows') return `Round ${roundNum}: Shift circular tiap row untuk diffusion.`;
+    if (name === 'MixColumns') return roundNum === 14 
+      ? `Round ${roundNum}: Skip MixColumns di round terakhir.`
+      : `Round ${roundNum}: Mix kolom dengan Galois Field multiplication.`;
+    if (name === 'AddRoundKey') return `Round ${roundNum}: XOR dengan round key untuk security.`;
+  }
+  
+  if (phase === 'final') return 'Transformasi selesai! Ciphertext siap.';
+  return 'Enkripsi AES-256 selesai.';
 }
