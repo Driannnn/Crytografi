@@ -30,7 +30,7 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
     const [paddedBytes, setPaddedBytes] = useState<Uint8Array | null>(null);
     const [pseudoCipher, setPseudoCipher] = useState<Uint8Array | null>(null);
 
-    // Derive key and create pseudo-cipher
+    // Derive key and create pseudo-cipher/decrypt
     useEffect(() => {
         let cancelled = false;
         (async () => {
@@ -50,7 +50,7 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
                 padded.set(ptBytes, 0);
                 for (let i = 0; i < padLen; i++) padded[ptBytes.length + i] = padLen;
 
-                // Pseudo-cipher using XOR
+                // Pseudo-cipher using XOR (same untuk encrypt dan decrypt karena XOR reversible)
                 const out = new Uint8Array(padded.length);
                 for (let i = 0; i < padded.length; i += 8) {
                     const idxBytes = new Uint8Array([i & 0xff, (i >> 8) & 0xff]);
@@ -65,8 +65,14 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
                 if (cancelled) return;
                 setKey24(k24);
                 setIv(ivBytes);
-                setPaddedBytes(padded);
-                setPseudoCipher(out);
+
+                if (mode === 'encrypt') {
+                    setPaddedBytes(padded); // plaintext padded
+                    setPseudoCipher(out); // ciphertext
+                } else {
+                    setPaddedBytes(padded); // decrypted result (akan sama dengan plaintext)
+                    setPseudoCipher(out); // input ciphertext untuk dekripsi
+                }
             } catch (e) {
                 console.error(e);
             }
@@ -74,7 +80,7 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
         return () => {
             cancelled = true;
         };
-    }, [text, passphrase]);
+    }, [text, passphrase, mode]);
 
     const plainBytes = useMemo(() => new TextEncoder().encode(text), [text]);
 
@@ -120,27 +126,40 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
         if (!match) return null;
         const desNum = parseInt(match[1]); // 1, 2, or 3
         const roundNum = parseInt(match[2]); // 1-16
-        const desName = desNum === 1 ? 'Encrypt(K1)' : desNum === 2 ? 'Decrypt(K2)' : 'Encrypt(K3)';
+
+        let desName: string;
+        if (mode === 'encrypt') {
+            // EDE: Encrypt(K1) → Decrypt(K2) → Encrypt(K3)
+            desName = desNum === 1 ? 'Encrypt(K1)' : desNum === 2 ? 'Decrypt(K2)' : 'Encrypt(K3)';
+        } else {
+            // Dekripsi (reverse EDE): Decrypt(K3) → Encrypt(K2) → Decrypt(K1)
+            desName = desNum === 1 ? 'Decrypt(K3)' : desNum === 2 ? 'Encrypt(K2)' : 'Decrypt(K1)';
+        }
+
         return { desNum, roundNum, desName };
-    }, [currentPhase]);
+    }, [currentPhase, mode]);
 
     return (
         <div className="space-y-6">
             {/* Inputs */}
             <div className="grid sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
-                    <label className="text-xs text-gray-400 uppercase tracking-widest">Plaintext</label>
+                    <label className="text-xs text-gray-400 uppercase tracking-widest">
+                        {mode === 'encrypt' ? 'Plaintext' : 'Ciphertext (hex)'}
+                    </label>
                     <input
                         value={text}
-                        maxLength={8}
+                        maxLength={mode === 'encrypt' ? 8 : undefined}
                         onChange={(e) => {
                             setText(e.target.value);
                             setStep(0);
                         }}
                         className="cyber-input w-full px-3 py-2 text-sm font-mono"
-                        placeholder="Max 8 chars"
+                        placeholder={mode === 'encrypt' ? 'Max 8 chars' : 'Enter ciphertext'}
                     />
-                    <p className="text-[0.65rem] text-gray-500">Max 8 karakter untuk visual jelas</p>
+                    <p className="text-[0.65rem] text-gray-500">
+                        {mode === 'encrypt' ? 'Max 8 karakter untuk visual jelas' : 'Masukkan ciphertext hasil enkripsi'}
+                    </p>
                 </div>
                 <div className="space-y-1">
                     <label className="text-xs text-gray-400 uppercase tracking-widest">Passphrase</label>
@@ -161,8 +180,8 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
                 total={totalSteps}
                 onChange={setStep}
                 speedMs={600}
-                label={`3DES-EDE · ${roundInfo ? `${roundInfo.desName} Round ${roundInfo.roundNum}/16` : 'Enkripsi Detail'}`}
-                description={getPhaseDescription(currentPhase, activeByte, roundInfo)}
+                label={`3DES-EDE · ${roundInfo ? `${roundInfo.desName} Round ${roundInfo.roundNum}/16` : mode === 'encrypt' ? 'Enkripsi Detail' : 'Dekripsi Detail'}`}
+                description={getPhaseDescription(currentPhase, activeByte, roundInfo, mode)}
             />
 
             {/* Progress untuk 3DES */}
@@ -184,7 +203,10 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
                                 }`}>
                                 <div className="text-[0.65rem] text-gray-400">DES {des}</div>
                                 <div className="text-xs font-semibold text-[#7fff9d]">
-                                    {des === 1 ? 'Encrypt' : des === 2 ? 'Decrypt' : 'Encrypt'}
+                                    {mode === 'encrypt'
+                                        ? (des === 1 ? 'Encrypt' : des === 2 ? 'Decrypt' : 'Encrypt')
+                                        : (des === 1 ? 'Decrypt' : des === 2 ? 'Encrypt' : 'Decrypt')
+                                    }
                                 </div>
                             </div>
                         ))}
@@ -200,11 +222,12 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
                     className="glass-card p-4 border border-[#00ff41]"
                 >
                     <h3 className="text-lg font-[family-name:var(--font-orbitron)] text-[#7fff9d] mb-2">
-                        🔐 3DES-EDE (Triple DES)
+                        {mode === 'encrypt' ? '🔐 3DES-EDE (Triple DES) Encryption' : '🔓 3DES-EDE (Triple DES) Decryption'}
                     </h3>
                     <p className="text-sm text-gray-300 leading-relaxed">
-                        Triple DES menggunakan 3 key dan menjalankan DES 3× dalam mode EDE (Encrypt-Decrypt-Encrypt).
-                        Setiap DES memiliki 16 Feistel rounds. Total: 48 rounds untuk security 112-bit.
+                        {mode === 'encrypt'
+                            ? 'Triple DES menggunakan 3 key dan menjalankan DES 3× dalam mode EDE (Encrypt-Decrypt-Encrypt). Setiap DES memiliki 16 Feistel rounds. Total: 48 rounds untuk security 112-bit.'
+                            : 'Triple DES dekripsi menggunakan urutan terbalik: DDD (Decrypt-Encrypt-Decrypt) dengan key K3, K2, K1. Setiap DES memiliki 16 Feistel rounds dalam urutan terbalik. Total: 48 rounds.'}
                     </p>
                 </motion.div>
             )}
@@ -504,20 +527,38 @@ function SubKeyCard({ label, bytes, color }: { label: string; bytes: Uint8Array;
     );
 }
 
-function getPhaseDescription(phase: string, activeByte: number, roundInfo: { desNum: number; roundNum: number; desName: string } | null): string {
-    if (phase === 'intro') return '3DES-EDE: 48 rounds total (16 rounds × 3 DES). Setiap round adalah Feistel transformation.';
-    if (phase === 'bytes') return `Encoding ke bytes (UTF-8). Byte ${activeByte + 1}...`;
-    if (phase === 'key') return 'Derive 24-byte master key dari passphrase.';
-    if (phase === 'subkeys') return 'Split key menjadi K1, K2, K3 untuk mode EDE.';
-    if (phase === 'iv') return 'Generate IV 8-byte (DES block size).';
-    if (phase === 'padding') return 'PKCS#7 padding ke kelipatan 8 byte.';
-    if (phase === 'block-setup') return 'Organize ke 64-bit block. Siap untuk Feistel network.';
+function getPhaseDescription(phase: string, activeByte: number, roundInfo: { desNum: number; roundNum: number; desName: string } | null, mode: Mode): string {
+    if (mode === 'encrypt') {
+        if (phase === 'intro') return '3DES-EDE: 48 rounds total (16 rounds × 3 DES). Setiap round adalah Feistel transformation.';
+        if (phase === 'bytes') return `Encoding ke bytes (UTF-8). Byte ${activeByte + 1}...`;
+        if (phase === 'key') return 'Derive 24-byte master key dari passphrase.';
+        if (phase === 'subkeys') return 'Split key menjadi K1, K2, K3 untuk mode EDE.';
+        if (phase === 'iv') return 'Generate IV 8-byte (DES block size).';
+        if (phase === 'padding') return 'PKCS#7 padding ke kelipatan 8 byte.';
+        if (phase === 'block-setup') return 'Organize ke 64-bit block. Siap untuk Feistel network.';
 
-    if (roundInfo) {
-        const { desNum, roundNum, desName } = roundInfo;
-        return `${desName}: Feistel round ${roundNum} - Expansion, XOR key, S-boxes, Permutation.`;
+        if (roundInfo) {
+            const { desNum, roundNum, desName } = roundInfo;
+            return `${desName}: Feistel round ${roundNum} - Expansion, XOR key, S-boxes, Permutation.`;
+        }
+
+        if (phase === 'final') return '48 rounds selesai! Ciphertext siap.';
+        return '3DES enkripsi selesai.';
+    } else {
+        if (phase === 'intro') return '3DES-EDE Dekripsi: 48 rounds total (16 rounds × 3 DES). Urutan terbalik: Decrypt→Encrypt→Decrypt.';
+        if (phase === 'bytes') return `Decoding dari bytes (UTF-8). Byte ${activeByte + 1}...`;
+        if (phase === 'key') return 'Derive 24-byte master key dari passphrase.';
+        if (phase === 'subkeys') return 'Split key menjadi K3, K2, K1 untuk mode EDE dekripsi (urutan terbalik).';
+        if (phase === 'iv') return 'Generate IV 8-byte (DES block size).';
+        if (phase === 'padding') return 'Ciphertext siap untuk didekripsi dengan 3DES-EDE-CBC.';
+        if (phase === 'block-setup') return 'Organize ke 64-bit block. Siap untuk Feistel network dekripsi.';
+
+        if (roundInfo) {
+            const { desNum, roundNum, desName } = roundInfo;
+            return `${desName}: Feistel round ${roundNum} - Operasi inverse dengan urutan subkey terbalik.`;
+        }
+
+        if (phase === 'final') return '48 rounds selesai! Plaintext terdekripsi dan padding dihapus.';
+        return '3DES dekripsi selesai.';
     }
-
-    if (phase === 'final') return '48 rounds selesai! Ciphertext siap.';
-    return '3DES enkripsi selesai.';
 }
