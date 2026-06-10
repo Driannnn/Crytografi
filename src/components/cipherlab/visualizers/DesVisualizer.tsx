@@ -44,34 +44,66 @@ export default function DesVisualizer({ mode = 'encrypt' }: Props) {
                 const ivSeed = await sha256(new TextEncoder().encode(`iv:${passphrase}`));
                 const ivBytes = ivSeed.slice(0, 8);
 
-                const ptBytes = new TextEncoder().encode(text);
-                const padLen = 8 - (ptBytes.length % 8);
-                const padded = new Uint8Array(ptBytes.length + padLen);
-                padded.set(ptBytes, 0);
-                for (let i = 0; i < padLen; i++) padded[ptBytes.length + i] = padLen;
-
-                // Pseudo-cipher using XOR (same untuk encrypt dan decrypt karena XOR reversible)
-                const out = new Uint8Array(padded.length);
-                for (let i = 0; i < padded.length; i += 8) {
-                    const idxBytes = new Uint8Array([i & 0xff, (i >> 8) & 0xff]);
-                    const seed = new Uint8Array(k24.length + ivBytes.length + idxBytes.length);
-                    seed.set(k24, 0);
-                    seed.set(ivBytes, k24.length);
-                    seed.set(idxBytes, k24.length + ivBytes.length);
-                    const stream = await sha256(seed);
-                    for (let j = 0; j < 8; j++) out[i + j] = padded[i + j] ^ stream[j];
-                }
-
-                if (cancelled) return;
-                setKey24(k24);
-                setIv(ivBytes);
-
                 if (mode === 'encrypt') {
+                    // ENKRIPSI - text adalah plaintext
+                    const ptBytes = new TextEncoder().encode(text);
+                    const padLen = 8 - (ptBytes.length % 8);
+                    const padded = new Uint8Array(ptBytes.length + padLen);
+                    padded.set(ptBytes, 0);
+                    for (let i = 0; i < padLen; i++) padded[ptBytes.length + i] = padLen;
+
+                    // Pseudo-cipher using XOR
+                    const out = new Uint8Array(padded.length);
+                    for (let i = 0; i < padded.length; i += 8) {
+                        const idxBytes = new Uint8Array([i & 0xff, (i >> 8) & 0xff]);
+                        const seed = new Uint8Array(k24.length + ivBytes.length + idxBytes.length);
+                        seed.set(k24, 0);
+                        seed.set(ivBytes, k24.length);
+                        seed.set(idxBytes, k24.length + ivBytes.length);
+                        const stream = await sha256(seed);
+                        for (let j = 0; j < 8; j++) out[i + j] = padded[i + j] ^ stream[j];
+                    }
+
+                    if (cancelled) return;
+                    setKey24(k24);
+                    setIv(ivBytes);
                     setPaddedBytes(padded); // plaintext padded
                     setPseudoCipher(out); // ciphertext
                 } else {
-                    setPaddedBytes(padded); // decrypted result (akan sama dengan plaintext)
-                    setPseudoCipher(out); // input ciphertext untuk dekripsi
+                    // DEKRIPSI - text adalah hexadecimal ciphertext
+                    const hexInput = text.replace(/[^0-9a-fA-F]/g, '');
+                    if (hexInput.length === 0 || hexInput.length % 2 !== 0) {
+                        // Invalid hex input
+                        setKey24(null);
+                        setIv(null);
+                        setPaddedBytes(null);
+                        setPseudoCipher(null);
+                        return;
+                    }
+
+                    // Convert hex to bytes (ciphertext)
+                    const cipherArr = new Uint8Array(hexInput.length / 2);
+                    for (let i = 0; i < hexInput.length; i += 2) {
+                        cipherArr[i / 2] = parseInt(hexInput.substr(i, 2), 16);
+                    }
+
+                    // Decrypt using XOR (XOR is reversible)
+                    const decrypted = new Uint8Array(cipherArr.length);
+                    for (let i = 0; i < cipherArr.length; i += 8) {
+                        const idxBytes = new Uint8Array([i & 0xff, (i >> 8) & 0xff]);
+                        const seed = new Uint8Array(k24.length + ivBytes.length + idxBytes.length);
+                        seed.set(k24, 0);
+                        seed.set(ivBytes, k24.length);
+                        seed.set(idxBytes, k24.length + ivBytes.length);
+                        const stream = await sha256(seed);
+                        for (let j = 0; j < 8; j++) decrypted[i + j] = cipherArr[i + j] ^ stream[j];
+                    }
+
+                    if (cancelled) return;
+                    setKey24(k24);
+                    setIv(ivBytes);
+                    setPaddedBytes(decrypted); // decrypted result
+                    setPseudoCipher(cipherArr); // input ciphertext
                 }
             } catch (e) {
                 console.error(e);

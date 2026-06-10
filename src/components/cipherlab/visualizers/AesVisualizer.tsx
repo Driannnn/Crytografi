@@ -84,24 +84,25 @@ export default function AesVisualizer({ mode = 'encrypt' }: Props) {
           setStateBlocks(blocks);
         } else {
           // DEKRIPSI
-          // Untuk dekripsi, kita perlu enkripsi dulu untuk mendapat ciphertext
-          const encKey = await window.crypto.subtle.importKey(
-            'raw',
-            keyBytes,
-            { name: 'AES-CBC' },
-            false,
-            ['encrypt']
-          );
+          // Parse hexadecimal input
+          const hexInput = text.replace(/[^0-9a-fA-F]/g, ''); // Remove non-hex chars
+          if (hexInput.length === 0 || hexInput.length % 2 !== 0) {
+            // Invalid hex input, reset states
+            setDerivedKey(null);
+            setIv(null);
+            setPaddedBytes(null);
+            setCipherBytes(null);
+            setStateBlocks([]);
+            return;
+          }
 
-          const ptBytes = new TextEncoder().encode(text);
-          const ctBuf = await window.crypto.subtle.encrypt(
-            { name: 'AES-CBC', iv: ivBytes },
-            encKey,
-            ptBytes
-          );
-          const cipherArr = new Uint8Array(ctBuf);
+          // Convert hex string to bytes
+          const cipherArr = new Uint8Array(hexInput.length / 2);
+          for (let i = 0; i < hexInput.length; i += 2) {
+            cipherArr[i / 2] = parseInt(hexInput.substr(i, 2), 16);
+          }
 
-          // Kemudian dekripsi
+          // Decrypt the ciphertext
           const decKey = await window.crypto.subtle.importKey(
             'raw',
             keyBytes,
